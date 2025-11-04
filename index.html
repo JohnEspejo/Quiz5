@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Predicción de Ventas - Xbox Games</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 600px;
+            width: 100%;
+            padding: 40px;
+        }
+
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+
+        .status {
+            background: #f0f7ff;
+            border-left: 4px solid #667eea;
+            padding: 12px 16px;
+            margin-bottom: 25px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .status.loading { border-color: #ffa500; background: #fff8e1; }
+        .status.ready { border-color: #4caf50; background: #e8f5e9; }
+        .status.error { border-color: #f44336; background: #ffebee; }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        input, select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        input:focus, select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 15px;
+        }
+
+        button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            margin-top: 10px;
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .result {
+            margin-top: 30px;
+            padding: 25px;
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+            border-radius: 12px;
+            text-align: center;
+            display: none;
+        }
+
+        .result.show {
+            display: block;
+            animation: slideIn 0.5s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .result-value {
+            font-size: 42px;
+            font-weight: bold;
+            color: #667eea;
+            margin: 10px 0;
+        }
+
+        .result-label {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .note {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff3cd;
+            border-left: 4px solid #ffc107;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #856404;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 Predicción de Ventas</h1>
+        <p class="subtitle">Predictor de ventas globales de juegos Xbox One</p>
+
+        <div id="status" class="status loading">
+            ⏳ Cargando modelo...
+        </div>
+
+        <form id="predictionForm">
+            <div class="form-group">
+                <label>📅 Año</label>
+                <input type="number" id="year" value="2016" min="2000" max="2030" required>
+            </div>
+
+            <div class="row">
+                <div class="form-group">
+                    <label>🌎 Norteamérica (millones)</label>
+                    <input type="number" id="northAmerica" value="0.5" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label>🇪🇺 Europa (millones)</label>
+                    <input type="number" id="europe" value="0.3" step="0.01" min="0" required>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="form-group">
+                    <label>🇯🇵 Japón (millones)</label>
+                    <input type="number" id="japan" value="0.1" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label>🌏 Resto del Mundo (millones)</label>
+                    <input type="number" id="restWorld" value="0.1" step="0.01" min="0" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>🎯 Género</label>
+                <select id="genre" required>
+                    <option value="Action">Action</option>
+                    <option value="Shooter">Shooter</option>
+                    <option value="Sports">Sports</option>
+                    <option value="Racing">Racing</option>
+                    <option value="Adventure">Adventure</option>
+                    <option value="Fighting">Fighting</option>
+                    <option value="Misc">Misc</option>
+                    <option value="Platformer">Platformer</option>
+                    <option value="Role-Playing">Role-Playing</option>
+                    <option value="Simulation">Simulation</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>🏢 Publisher</label>
+                <select id="publisher" required>
+                    <option value="Microsoft Studios">Microsoft Studios</option>
+                    <option value="Electronic Arts">Electronic Arts</option>
+                    <option value="Activision">Activision</option>
+                    <option value="Ubisoft">Ubisoft</option>
+                    <option value="Warner Bros. Interactive Entertainment">Warner Bros.</option>
+                    <option value="2K Games">2K Games</option>
+                    <option value="Bethesda Softworks">Bethesda</option>
+                </select>
+            </div>
+
+            <button type="submit" id="predictBtn">🔮 Predecir Ventas Globales</button>
+        </form>
+
+        <div id="result" class="result">
+            <div class="result-label">Ventas Globales Predichas</div>
+            <div class="result-value" id="prediction">---</div>
+            <div class="result-label">millones de copias</div>
+        </div>
+
+        <div class="note">
+            <strong>📝 Nota:</strong> Los valores representan ventas en millones. Por ejemplo, 1.5 = 1.5 millones de copias vendidas.
+        </div>
+    </div>
+
+    <script>
+        let model = null;
+        let preprocessor = null;
+        const statusDiv = document.getElementById('status');
+        const form = document.getElementById('predictionForm');
+        const resultDiv = document.getElementById('result');
+        const predictionSpan = document.getElementById('prediction');
+        const predictBtn = document.getElementById('predictBtn');
+
+        // Cargar el modelo
+        async function loadModel() {
+            try {
+                statusDiv.className = 'status loading';
+                statusDiv.textContent = '⏳ Cargando modelo de TensorFlow.js...';
+                
+                model = await tf.loadGraphModel('./folder/model.json');
+                
+                statusDiv.className = 'status ready';
+                statusDiv.textContent = '✅ Modelo cargado y listo para predicciones';
+                predictBtn.disabled = false;
+                
+                console.log('✓ Modelo cargado exitosamente');
+            } catch (error) {
+                statusDiv.className = 'status error';
+                statusDiv.innerHTML = '❌ Error al cargar el modelo. Asegúrate de:<br>1. Tener la carpeta modelo_tfjs/ con model.json y .bin<br>2. Estar sirviendo desde un servidor (python -m http.server 8000)';
+                console.error('Error:', error);
+            }
+        }
+
+        // Hacer predicción
+        async function predict(event) {
+            event.preventDefault();
+            
+            if (!model) {
+                alert('El modelo aún no está cargado');
+                return;
+            }
+
+            // Obtener valores del formulario
+            const year = parseFloat(document.getElementById('year').value);
+            const northAmerica = parseFloat(document.getElementById('northAmerica').value);
+            const europe = parseFloat(document.getElementById('europe').value);
+            const japan = parseFloat(document.getElementById('japan').value);
+            const restWorld = parseFloat(document.getElementById('restWorld').value);
+            const genre = document.getElementById('genre').value;
+            const publisher = document.getElementById('publisher').value;
+
+            try {
+                // IMPORTANTE: Aquí necesitarías preprocesar los datos igual que en el entrenamiento
+                // Para simplificar, este ejemplo asume valores normalizados y one-hot encoding
+                // En producción, necesitarías cargar el preprocessor.joblib también
+                
+                // Crear tensor de entrada (ajustar según tu modelo)
+                // Tu modelo espera 109 features (shape=(None, 109))
+                const inputData = new Array(109).fill(0);
+                
+                // Valores numéricos (primeros 5)
+                inputData[0] = year;
+                inputData[1] = northAmerica;
+                inputData[2] = europe;
+                inputData[3] = japan;
+                inputData[4] = restWorld;
+                
+                // One-hot encoding simplificado para género y publisher
+                // (En producción deberías usar el mismo encoding que en entrenamiento)
+                
+                const inputTensor = tf.tensor2d([inputData], [1, 109]);
+                
+                // Hacer predicción
+                const prediction = model.predict(inputTensor);
+                const result = await prediction.data();
+                
+                // Mostrar resultado
+                predictionSpan.textContent = result[0].toFixed(2);
+                resultDiv.classList.add('show');
+                
+                // Limpiar tensores
+                inputTensor.dispose();
+                prediction.dispose();
+                
+            } catch (error) {
+                alert('Error al hacer la predicción: ' + error.message);
+                console.error('Error:', error);
+            }
+        }
+
+        // Event listeners
+        form.addEventListener('submit', predict);
+        predictBtn.disabled = true;
+
+        // Cargar modelo al inicio
+        loadModel();
+    </script>
+</body>
+</html>
